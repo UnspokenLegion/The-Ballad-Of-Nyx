@@ -1,5 +1,10 @@
 # Aventura Algorítmica: The Ballad of Nyx
 
+## Integrantes:
+- Esteban Ademir Cañas Rojas
+- Louis Alejandro Soto portillo
+- Carlos Mario Alas Parada
+  
 ---
 
 ## 1. Explicación Breve y Decisiones del Equipo
@@ -217,4 +222,5 @@ Misión inexistente (`M99`, texto, `0`, negativos, vacío), misión bloqueada (s
 ---
 
 ## 11. Evidencia de Ejecución
+
 Revisar capturas y evidencias adjuntas en la carpeta `Evidencia/` del repositorio.
