@@ -1,7 +1,8 @@
 """
 Módulo: main.py
 Objetivo: Archivo central que ensambla el juego e importa todos los submódulos.
-Contiene el estado global de Nyx, los enemigos, el sistema de crafteo y el bucle del menú principal.
+Contiene el estado global de Nyx, los enemigos, el sistema de crafteo,
+el ranking, la condición de final y el bucle del menú principal.
 """
 
 import time
@@ -13,6 +14,7 @@ import mazmorra
 import estado_mundo
 import grafo
 import misiones
+import ranking
 
 items = {
     "herbs": {"effect": "heal", "value": 10},
@@ -22,6 +24,7 @@ items = {
     "health_potion": {"effect": "heal", "value": 20},
     "mana_potion": {"effect": "restore_mp", "value": 15},
     "strength_elixir": {"effect": "buff", "value": 5},
+    "rejuvenation_flask": {"effect": "heal_and_mp", "value": 15},
 }
 
 Nyx = {
@@ -46,7 +49,7 @@ def select_ally():
     print("\n--- [Sistema] Selecciona a tu Dios aliado para la batalla ---")
     ally_god = ""
     while ally_god not in Gods:
-        ally_god = input("Elige a tu Dios (Apolo, Ares, Athena, Poseidon, Artemis): ").title()
+        ally_god = input("Elige a tu Dios (Apolo, Ares, Athena, Poseidon, Artemis): ").strip().title()
         if ally_god not in Gods:
             print("[Sistema] Opción inválida. Por favor selecciona un Dios válido.")
     print(f"\n[Sistema] ¡Has elegido a {ally_god.capitalize()} como tu aliado!")
@@ -79,7 +82,7 @@ def crafting_system():
         count = Nyx["inventory"].count(item)
         print(f"{item.title()}: {count}")
 
-    opcion_crafteo = input("\nElige el número de la receta a crear (o '0' para cancelar): ")
+    opcion_crafteo = input("\nElige el número de la receta a crear (o '0' para cancelar): ").strip()
 
     try:
         idx_crafteo = int(opcion_crafteo) - 1
@@ -117,6 +120,61 @@ def crafting_system():
         print("[Crafteo] Entrada no válida. Debes ingresar el número de la receta.")
 
 
+def menu_inventario():
+    """
+    Menú completo de inventario: usar, tirar, ordenar (Insertion Sort)
+    y buscar objetos (Búsqueda Lineal y Búsqueda Binaria).
+    """
+    while True:
+        print(f"\n=== [INVENTARIO] ({len(Nyx['inventory'])}/{Nyx['Max_capacity']}): {Nyx['inventory']} ===")
+        print("1. Usar un objeto")
+        print("2. Tirar todo el inventario")
+        print("3. Ordenar inventario alfabéticamente (Insertion Sort)")
+        print("4. Buscar objeto (Búsqueda Lineal - O(n))")
+        print("5. Buscar objeto (Búsqueda Binaria - O(log n))")
+        print("6. Volver al Menú Principal")
+
+        op_inv = input("Elige una opción (1-6): ").strip()
+
+        if op_inv == "1":
+            inventario.use_item(Nyx["inventory"], Nyx, items, Gods)
+        elif op_inv == "2":
+            inventario.throw_item(Nyx["inventory"])
+        elif op_inv == "3":
+            if not Nyx["inventory"]:
+                print("[Inventario] Tu inventario está vacío, nada que ordenar.")
+            else:
+                inventario.ordenar_inventario_insercion(Nyx["inventory"])
+                print(f"[Inventario] Inventario ordenado (Insertion Sort): {Nyx['inventory']}")
+        elif op_inv == "4":
+            if not Nyx["inventory"]:
+                print("[Inventario] Tu inventario está vacío.")
+                continue
+            buscado = input("Nombre exacto del objeto a buscar (ej. herbs): ").strip()
+            posiciones = inventario.buscar_item_lineal(Nyx["inventory"], buscado)
+            if posiciones:
+                print(f"[Búsqueda Lineal] '{buscado}' encontrado {len(posiciones)} vez/veces en índice(s): {posiciones}.")
+            else:
+                print(f"[Búsqueda Lineal] El objeto '{buscado or '(vacío)'}' no está en tu inventario.")
+        elif op_inv == "5":
+            if not Nyx["inventory"]:
+                print("[Inventario] Tu inventario está vacío.")
+                continue
+            buscado = input("Nombre exacto del objeto a buscar (ej. ginsing): ").strip()
+            # Requisito de búsqueda binaria: trabajar sobre una lista ordenada
+            inventario.ordenar_inventario_insercion(Nyx["inventory"])
+            idx = inventario.buscar_item_binaria(Nyx["inventory"], buscado)
+            if idx != -1:
+                print(f"[Búsqueda Binaria] Inventario ordenado: {Nyx['inventory']}")
+                print(f"[Búsqueda Binaria] '{buscado}' encontrado en el índice {idx}.")
+            else:
+                print(f"[Búsqueda Binaria] El objeto '{buscado or '(vacío)'}' no se encontró.")
+        elif op_inv == "6":
+            break
+        else:
+            print("[Inventario] Opción inválida. Ingresa un número del 1 al 6.")
+
+
 enemies = {
     "fire_fiend": {"health": 30, "damage": 10, "element": "fire", "weakness": "water"},
     "water_zombie": {"health": 20, "damage": 12, "element": "water", "weakness": "nature"},
@@ -133,7 +191,7 @@ def Enemy_Set_up():
     spawned_enemies.clear()
 
     try:
-        enemy_amount = int(input("¿Contra cuántos enemigos deseas luchar?: "))
+        enemy_amount = int(input("¿Contra cuántos enemigos deseas luchar?: ").strip())
 
         if enemy_amount <= 0:
             print("[Sistema] ¡Cantidad inválida! Debes ingresar un número mayor a 0.")
@@ -141,7 +199,7 @@ def Enemy_Set_up():
 
         enemy_count = 0
         while enemy_count < enemy_amount:
-            base_enemy = input(f"Ingresa el nombre del enemigo {enemy_count + 1} (ej. fire_fiend): ").lower().replace(' ', '_')
+            base_enemy = input(f"Ingresa el nombre del enemigo {enemy_count + 1} (ej. fire_fiend): ").strip().lower().replace(' ', '_')
 
             if base_enemy in enemies:
                 unique_name = f"{base_enemy}_{enemy_count + 1}"
@@ -190,16 +248,16 @@ def combat_phase():
             for idx, enemy in enumerate(vivos, 1):
                 print(f"{idx}) {enemy.capitalize()} (Salud: {enemies[enemy]['health']}, Elemento: {enemies[enemy]['element']})")
 
-            action = input("\nElige tu acción (atacar, defender, usar, huir): ").lower()
+            action = input("\nElige tu acción (atacar, defender, usar, huir): ").strip().lower()
             if action == "atacar":
-                opcion_objetivo = input("Elige el número del enemigo a atacar: ")
+                opcion_objetivo = input("Elige el número del enemigo a atacar: ").strip()
 
                 try:
                     idx_objetivo = int(opcion_objetivo) - 1
                     if 0 <= idx_objetivo < len(vivos):
                         target = vivos[idx_objetivo]
 
-                        attack_type = input("¿Usar ataque normal o especial? ").lower()
+                        attack_type = input("¿Usar ataque normal o especial? ").strip().lower()
                         base_damage = Gods[Nyx["ally_god"]]["damage"]
 
                         if attack_type == "especial":
@@ -261,10 +319,111 @@ def combat_phase():
 
     eventos.limpiar_turnos()
 
+
+def actualizar_puntaje_nyx():
+    """Calcula el puntaje actual de Nyx leyendo el Diccionario de Estado del Mundo."""
+    salas_visitadas = len(estado_mundo.filtrar_por_estado("sala", "visitada"))
+    misiones_hechas = len(estado_mundo.filtrar_por_estado("mision", "completada"))
+    jefes_derrotados = len(estado_mundo.filtrar_por_estado("jefe", "derrotado"))
+
+    puntaje = ranking.calcular_puntaje(
+        salas_visitadas, misiones_hechas, jefes_derrotados, Nyx["health"]
+    )
+    ranking.registrar_puntaje(
+        "Nyx", Nyx["ally_god"], puntaje, misiones_hechas, jefes_derrotados
+    )
+    return puntaje, salas_visitadas, misiones_hechas, jefes_derrotados
+
+
+def mostrar_final_partida():
+    """
+    Ejecuta el desenlace de The Ballad of Nyx al llegar al Santuario Oculto,
+    registra el puntaje final y muestra el Ranking ordenado con Merge Sort.
+    """
+    puntaje, salas_vis, misiones_ok, jefes_ok = actualizar_puntaje_nyx()
+
+    print("\n" + "=" * 62)
+    print("          FIN DE LA AVENTURA - THE BALLAD OF NYX")
+    print("=" * 62)
+
+    if jefes_ok >= 2 and misiones_ok >= 5:
+        print("[Final Verdadero - Leyenda Olímpica]")
+        print(f"Con el poder de {Nyx['ally_god']}, Nyx cruzó el Santuario Oculto tras")
+        print("derrotar a los grandes jefes y restaurar el equilibrio del reino.")
+    elif jefes_ok >= 1:
+        print("[Final Heroico - Guardiana del Santuario]")
+        print(f"Guiada por {Nyx['ally_god']}, Nyx alcanzó el Santuario Oculto y selló")
+        print("la oscuridad, dejando su nombre grabado entre los guerreros.")
+    else:
+        print("[Final de Ascensión - El Despertar]")
+        print(f"Nyx descubrió el pasadizo al Santuario Oculto junto a {Nyx['ally_god']}")
+        print("y sobrevivió para contar su balada a las próximas generaciones.")
+
+    print(f"\n  Salas exploradas     : {salas_vis}")
+    print(f"  Misiones completadas : {misiones_ok}")
+    print(f"  Jefes derrotados     : {jefes_ok} / 2")
+    print(f"  Puntaje final de Nyx : {puntaje}")
+    ranking.mostrar_ranking()
+    print("=" * 62)
+
+
+def menu_ranking():
+    """Menú interactivo del Ranking (Merge Sort + Búsqueda Lineal y Binaria)."""
+    while True:
+        puntaje_nyx, _, _, _ = actualizar_puntaje_nyx()
+        print(f"\n=== [RANKING DE GUERREROS] Tu puntaje actual (Nyx): {puntaje_nyx} ===")
+        print("1. Ver Ranking ordenado (Merge Sort - O(n log n))")
+        print("2. Buscar guerrero por nombre (Búsqueda Lineal - O(n))")
+        print("3. Buscar guerrero por puntaje exacto (Búsqueda Binaria - O(log n))")
+        print("4. Volver al Menú Principal")
+
+        op_rank = input("Elige una opción (1-4): ").strip()
+
+        if op_rank == "1":
+            ranking.mostrar_ranking()
+        elif op_rank == "2":
+            nombre = input("Nombre del guerrero a buscar (ej. Nyx, Orion): ").strip()
+            encontrado = ranking.busqueda_lineal_jugador(ranking.tabla_ranking, nombre)
+            if encontrado:
+                print(
+                    f"[Búsqueda Lineal] Encontrado -> {encontrado['nombre']} | "
+                    f"Dios: {encontrado['dios']} | Puntaje: {encontrado['puntaje']} | "
+                    f"Misiones: {encontrado['misiones']} | Jefes: {encontrado['jefes']}"
+                )
+            else:
+                print(f"[Búsqueda Lineal] No existe ningún guerrero llamado '{nombre or '(vacío)'}'.")
+        elif op_rank == "3":
+            entrada = input("Ingresa el puntaje exacto a buscar (ej. 450): ").strip()
+            try:
+                puntaje_obj = int(entrada)
+                if puntaje_obj < 0:
+                    print("[Búsqueda Binaria] El puntaje no puede ser negativo.")
+                    continue
+                ordenado_asc = ranking.merge_sort_ranking(
+                    ranking.tabla_ranking, clave="puntaje", descendente=False
+                )
+                encontrado = ranking.busqueda_binaria_puntaje(ordenado_asc, puntaje_obj)
+                if encontrado:
+                    print(
+                        f"[Búsqueda Binaria] Puntaje {puntaje_obj} pertenece a -> "
+                        f"{encontrado['nombre']} (Dios: {encontrado['dios']}, "
+                        f"Misiones: {encontrado['misiones']}, Jefes: {encontrado['jefes']})"
+                    )
+                else:
+                    print(f"[Búsqueda Binaria] No hay ningún guerrero con puntaje exacto {puntaje_obj}.")
+            except ValueError:
+                print("[Búsqueda Binaria] Entrada inválida. Debes ingresar un número entero.")
+        elif op_rank == "4":
+            break
+        else:
+            print("[Ranking] Opción inválida. Ingresa un número del 1 al 4.")
+
+
 def menu_mapa_mundo(mapa_mundo):
     """
     Menú interactivo del Mapa del Mundo (Grafo + BFS + DFS).
     Trabaja conectado con estado_mundo.py (diccionario) e historial.py (pila).
+    Retorna True si el jugador activa el final de la partida en el Santuario Oculto.
     """
     ubicacion_actual = estado_mundo.consultar_estado("nyx_ubicacion", "Cueva Ancestral")
     if not mapa_mundo.existe_nodo(ubicacion_actual):
@@ -317,6 +476,13 @@ def menu_mapa_mundo(mapa_mundo):
                         estado_mundo.insertar_o_actualizar_estado("nyx_ubicacion", ubicacion_actual)
                         estado_mundo.insertar_o_actualizar_estado(("sala", ubicacion_actual), "visitada")
                         print(f"[Mapa] Nyx viaja hacia: {ubicacion_actual}.")
+
+                        if ubicacion_actual == "Santuario Oculto":
+                            print("\n[Historia] ¡Has llegado al legendario Santuario Oculto!")
+                            cerrar = input("¿Deseas reclamar el Santuario y concluir la aventura ahora? (s/n): ").strip().lower()
+                            if cerrar == "s":
+                                mostrar_final_partida()
+                                return True
                 else:
                     print("[Mapa] Opción fuera de rango.")
             except ValueError:
@@ -369,9 +535,10 @@ def menu_mapa_mundo(mapa_mundo):
             mapa_mundo.mostrar_grafo()
 
         elif op_mapa == "6":
-            break
+            return False
         else:
             print("[Mapa] Opción inválida. Ingresa un número del 1 al 6.")
+
 
 def aplicar_recuperacion_aleatoria():
     """Recompensa de progresión: Nyx recupera HP o PM al azar."""
@@ -470,6 +637,8 @@ def menu_arbol_misiones(raiz_misiones, mapa_mundo):
             break
         else:
             print("[Misiones] Opción inválida. Ingresa un número del 1 al 4.")
+
+
 # Bloque de ejecución y Menú Principal
 if __name__ == "__main__":
     print("Bienvenido a La Balada de Nyx")
@@ -489,26 +658,22 @@ if __name__ == "__main__":
     while True:
         print("\n--- [Menú] MENÚ PRINCIPAL ---")
         print("1. Sistema de Crafteo")
-        print("2. Gestionar Inventario")
+        print("2. Gestionar Inventario (Usar, Tirar, Ordenar y Buscar)")
         print("3. Entrar en Combate")
         print("4. Deshacer Última Acción")
         print("5. Explorar la Mazmorra")
         print("6. Ver Estado del Mundo")
         print("7. Mapa del Mundo (Grafo, BFS y DFS)")
         print("8. Árbol de Misiones")
-        print("9. Salir")
+        print("9. Ranking de Guerreros (Merge Sort y Búsqueda)")
+        print("10. Salir")
 
-        op = input("Elige una opción: ").strip()
+        op = input("Elige una opción (1-10): ").strip()
 
         if op == "1":
             crafting_system()
         elif op == "2":
-            print(f"\n[Inventario] Inventario Actual: {Nyx['inventory']}")
-            sub = input("Escribe 'usar' para consumir un objeto, 'tirar' para vaciarlo, o 'volver': ").lower()
-            if sub == "usar":
-                inventario.use_item(Nyx["inventory"], Nyx, items, Gods)
-            elif sub == "tirar":
-                inventario.throw_item(Nyx["inventory"])
+            menu_inventario()
         elif op == "3":
             Enemy_Set_up()
             combat_phase()
@@ -530,9 +695,12 @@ if __name__ == "__main__":
             mazmorra.generar_mazmorra_ramificacion_aleatoria(
                 sala_inicial, 0, 2, 1, 3, conexiones_mapa, salas_generadas, nombres_disponibles
             )
-            estado_mundo.inicializar_mundo(salas_generadas, sala_inicial)
-            sincronizar_misiones_en_estado(raiz_misiones)
-            estado_mundo.insertar_o_actualizar_estado("nyx_dios_aliado", Nyx["ally_god"])
+            # Preservamos jefes derrotados, misiones y salas ya visitadas del Mapa del Mundo
+            for s in salas_generadas:
+                if estado_mundo.consultar_estado(("sala", s), None) is None:
+                    estado_mundo.insertar_o_actualizar_estado(("sala", s), "sin_visitar")
+            estado_mundo.insertar_o_actualizar_estado("nyx_ubicacion", sala_inicial)
+            estado_mundo.insertar_o_actualizar_estado(("sala", sala_inicial), "visitada")
 
             print(f"[Mapa] ¡Mazmorra generada! {len(salas_generadas)} salas esperan por ti.")
 
@@ -558,7 +726,7 @@ if __name__ == "__main__":
                     inventario.Add_item_to_inventory(Nyx["inventory"], "fungi", Nyx["Max_capacity"])
 
                 print("\n1. Moverse  2. Ver historial  3. Deshacer movimiento  4. Salir de la mazmorra")
-                accion_mazmorra = input("Opción: ")
+                accion_mazmorra = input("Opción: ").strip()
 
                 if accion_mazmorra == "1":
                     if not salas_conectadas:
@@ -569,7 +737,7 @@ if __name__ == "__main__":
                     for idx, sala in enumerate(salas_conectadas, 1):
                         print(f"{idx}) {sala}")
 
-                    opcion_sala = input("Elige el número de la sala: ")
+                    opcion_sala = input("Elige el número de la sala: ").strip()
 
                     try:
                         idx_sala = int(opcion_sala) - 1
@@ -624,13 +792,18 @@ if __name__ == "__main__":
             print(f"  Misiones completadas  : {misiones_hechas if misiones_hechas else 'Ninguna'}")
 
         elif op == "7":
-            menu_mapa_mundo(mapa_mundo)
+            juego_terminado = menu_mapa_mundo(mapa_mundo)
+            if juego_terminado:
+                break
 
         elif op == "8":
             menu_arbol_misiones(raiz_misiones, mapa_mundo)
 
         elif op == "9":
+            menu_ranking()
+
+        elif op == "10":
             print("[Sistema] Saliendo del juego...")
             break
         else:
-            print("[Sistema] Opción inválida. Por favor ingresa un número del 1 al 9.")
+            print("[Sistema] Opción inválida. Por favor ingresa un número del 1 al 10.")
